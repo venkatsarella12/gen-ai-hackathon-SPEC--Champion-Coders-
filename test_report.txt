@@ -1,0 +1,33 @@
+Patient Name: John Doe
+Age: 45
+Gender: Male
+DOB: 05/15/1978
+
+LABORATORY RESULTS
+Date: 02/11/2024
+
+Blood Glucose: 125 mg/dL
+Total Cholesterol: 240 mg/dL
+LDL Cholesterol: 160 mg/dL
+HDL Cholesterol: 45 mg/dL
+Triglycerides: 180 mg/dL
+Hemoglobin: 11.8 g/dL
+Hematocrit: 35%
+White Blood Cell Count: 7.2 thousand/uL
+Red Blood Cell Count: 4.2 million/uL
+Platelet Count: 250 thousand/uL
+Creatinine: 1.4 mg/dL
+Blood Urea Nitrogen: 22 mg/dL
+Sodium: 140 mEq/L
+Potassium: 4.2 mEq/L
+Chloride: 102 mEq/L
+CO2: 25 mEq/L
+Calcium: 9.5 mg/dL
+ALT (SGPT): 45 U/L
+AST (SGOT): 38 U/L
+Alkaline Phosphatase: 85 U/L
+Bilirubin: 1.0 mg/dL
+Albumin: 4.0 g/dL
+Total Protein: 7.2 g/dL
+
+Comments: Elevated cholesterol and low hemoglobin levels noted.

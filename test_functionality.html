@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Medical Report Analysis</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-radius: 5px;
+        }
+        .abnormal-value {
+            color: #d32f2f;
+            font-weight: bold;
+        }
+        .normal-value {
+            color: #388e3c;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h1>Medical Report Analysis Test</h1>
+    
+    <div class="test-section">
+        <h3>Test Report Content:</h3>
+        <textarea id="testReport" placeholder="Paste medical report here...">Patient Name: John Doe
+Age: 45
+Gender: Male
+DOB: 05/15/1978
+
+LABORATORY RESULTS
+Date: 02/11/2024
+
+Blood Glucose: 125 mg/dL
+Total Cholesterol: 240 mg/dL
+LDL Cholesterol: 160 mg/dL
+HDL Cholesterol: 45 mg/dL
+Triglycerides: 180 mg/dL
+Hemoglobin: 11.8 g/dL
+Hematocrit: 35%
+White Blood Cell Count: 7.2 thousand/uL
+Red Blood Cell Count: 4.2 million/uL
+Platelet Count: 250 thousand/uL
+Creatinine: 1.4 mg/dL
+Blood Urea Nitrogen: 22 mg/dL
+Sodium: 140 mEq/L
+Potassium: 4.2 mEq/L
+Chloride: 102 mEq/L
+CO2: 25 mEq/L
+Calcium: 9.5 mg/dL
+ALT (SGPT): 45 U/L
+AST (SGOT): 38 U/L
+Alkaline Phosphatase: 85 U/L
+Bilirubin: 1.0 mg/dL
+Albumin: 4.0 g/dL
+Total Protein: 7.2 g/dL
+
+Comments: Elevated cholesterol and low hemoglobin levels noted.</textarea>
+        <br><br>
+        <button onclick="testExtraction()">Test Extraction</button>
+        <button onclick="testAnalysis()">Test Full Analysis</button>
+    </div>
+    
+    <div id="result" class="result" style="display:none;">
+        <h3>Analysis Result:</h3>
+        <div id="analysisOutput"></div>
+    </div>
+
+    <script>
+        // Include the enhanced extractHealthIndicators function and related functions
+        // (Copied from the modified script.js)
+        
+        // Helper function to get normal range display text
+        function getNormalRangeDisplay(normalRange, paramName, gender) {
+            if (paramName === "Hemoglobin") {
+                if (gender && (gender === 'male' || gender === 'm')) {
+                    return `${normalRange.male_min}-${normalRange.male_max} ${normalRange.unit}`;
+                } else {
+                    return `${normalRange.female_min}-${normalRange.female_max} ${normalRange.unit}`;
+                }
+            } else if (paramName === "Hematocrit") {
+                if (gender && (gender === 'male' || gender === 'm')) {
+                    return `${normalRange.male_min}-${normalRange.male_max}%`;
+                } else {
+                    return `${normalRange.female_min}-${normalRange.female_max}%`;
+                }
+            } else if (paramName === "Creatinine") {
+                if (gender && (gender === 'male' || gender === 'm')) {
+                    return `${normalRange.male_min}-${normalRange.male_max} ${normalRange.unit}`;
+                } else {
+                    return `${normalRange.female_min}-${normalRange.female_max} ${normalRange.unit}`;
+                }
+            } else {
+                if (normalRange.min !== undefined && normalRange.max !== undefined) {
+                    return `${normalRange.min}-${normalRange.max} ${normalRange.unit}`;
+                } else if (normalRange.min !== undefined) {
+                    return `> ${normalRange.min} ${normalRange.unit}`;
+                } else if (normalRange.max !== undefined) {
+                    return `< ${normalRange.max} ${normalRange.unit}`;
+                } else {
+                    return `Normal range varies`;
+                }
+            }
+        }
+
+        function extractHealthIndicators(textContent) {
+            const indicators = [];
+            const patientInfo = {};
+            const text = textContent.toLowerCase();
+
+            console.log('Extracting health indicators and patient info from text:', text.substring(0, 500));
+
+            // Extract patient information
+            const namePatterns = [
+                /patient name[^:]*:\s*([A-Za-z\s]+)/i,
+                /name[^:]*:\s*([A-Za-z\s]+)/i,
+                /patient[^:]*:\s*([A-Za-z\s]+)/i,
+                /pt\.?\s+name[^:]*:\s*([A-Za-z\s]+)/i
+            ];
+
+            namePatterns.forEach(pattern => {
+                const match = text.match(pattern);
+                if (match && !patientInfo.name) {
+                    patientInfo.name = match[1].trim();
+                }
+            });
+
+            const agePatterns = [
+                /age[^:]*:\s*(\d+)/i,
+                /years old[^:]*:\s*(\d+)/i,
+                /dob[^:]*:\s*\d{1,2}\/\d{1,2}\/(\d{2}|\d{4})/i,
+                /birth[^:]*:\s*\d{1,2}\/\d{1,2}\/(\d{2}|\d{4})/i
+            ];
+
+            agePatterns.forEach(pattern => {
+                const match = text.match(pattern);
+                if (match && !patientInfo.age) {
+                    // Calculate age from birth year if available
+                    if (match[0].includes('birth') || match[0].includes('DOB')) {
+                        const year = parseInt(match[1]);
+                        const currentYear = new Date().getFullYear();
+                        const birthYear = year < 100 ? 2000 + year : year; // Handle 2-digit years
+                        patientInfo.age = currentYear - birthYear;
+                    } else {
+                        patientInfo.age = parseInt(match[1]);
+                    }
+                }
+            });
+
+            const genderPatterns = [
+                /gender[^:]*:\s*(male|female|m|f)/i,
+                /sex[^:]*:\s*(male|female|m|f)/i,
+                /gender[^:]*\s+(male|female|m|f)/i
+            ];
+
+            genderPatterns.forEach(pattern => {
+                const match = text.match(pattern);
+                if (match && !patientInfo.gender) {
+                    patientInfo.gender = match[1].toLowerCase();
+                }
+            });
+
+            // Define comprehensive medical value patterns with normal ranges
+            const medicalPatterns = [
+                {
+                    name: "Blood Glucose",
+                    patterns: [
+                        /glucose[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /blood glucose[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /fasting.*glucose[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /glucose[^\\d.]*([\d.]+(?:\.\d+)?)[^\\d.]*mg\\/dl/i,
+                        /glucose[^\\d.]*([\d.]+(?:\.\d+)?)[^\\d.]*mmol\\/l/i
+                    ],
+                    normalRange: { min: 70, max: 100, unit: "mg/dL" },
+                    category: "glucose",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "Total Cholesterol",
+                    patterns: [
+                        /total cholesterol[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /cholesterol[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /cholesterol[^\\d.]*([\d.]+(?:\.\d+)?)[^\\d.]*mg\\/dl/i
+                    ],
+                    normalRange: { max: 200, unit: "mg/dL" },
+                    category: "cholesterol",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "LDL Cholesterol",
+                    patterns: [
+                        /ldl[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /ldl cholesterol[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /bad cholesterol[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { max: 100, unit: "mg/dL" },
+                    category: "cholesterol",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "HDL Cholesterol",
+                    patterns: [
+                        /hdl[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /hdl cholesterol[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /good cholesterol[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 40, unit: "mg/dL" },
+                    category: "cholesterol",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "Triglycerides",
+                    patterns: [
+                        /triglycerides[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /trig[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { max: 150, unit: "mg/dL" },
+                    category: "cholesterol",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "Hemoglobin",
+                    patterns: [
+                        /hemoglobin[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /hb[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /hgb[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { 
+                        male_min: 13.8, 
+                        female_min: 12.1, 
+                        male_max: 17.2, 
+                        female_max: 15.1, 
+                        unit: "g/dL" 
+                    },
+                    category: "hemoglobin",
+                    unit: "g/dL"
+                },
+                {
+                    name: "Hematocrit",
+                    patterns: [
+                        /hematocrit[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /hct[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { 
+                        male_min: 40, 
+                        female_min: 36, 
+                        male_max: 54, 
+                        female_max: 46, 
+                        unit: "%" 
+                    },
+                    category: "blood_count",
+                    unit: "%"
+                },
+                {
+                    name: "White Blood Cell Count",
+                    patterns: [
+                        /white blood cell[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /wbc[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 4.0, max: 11.0, unit: "thousand/uL" },
+                    category: "blood_count",
+                    unit: "thousand/uL"
+                },
+                {
+                    name: "Red Blood Cell Count",
+                    patterns: [
+                        /red blood cell[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /rbc[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { 
+                        male_min: 4.7, 
+                        female_min: 4.2, 
+                        male_max: 6.1, 
+                        female_max: 5.4, 
+                        unit: "million/uL" 
+                    },
+                    category: "blood_count",
+                    unit: "million/uL"
+                },
+                {
+                    name: "Platelet Count",
+                    patterns: [
+                        /platelet[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /plt[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 150, max: 450, unit: "thousand/uL" },
+                    category: "blood_count",
+                    unit: "thousand/uL"
+                },
+                {
+                    name: "Creatinine",
+                    patterns: [
+                        /creatinine[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /creat[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { 
+                        male_min: 0.7, 
+                        female_min: 0.6, 
+                        male_max: 1.3, 
+                        female_max: 1.1, 
+                        unit: "mg/dL" 
+                    },
+                    category: "kidney",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "Blood Urea Nitrogen",
+                    patterns: [
+                        /blood urea nitrogen[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /bun[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /urea[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 7, max: 20, unit: "mg/dL" },
+                    category: "kidney",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "Sodium",
+                    patterns: [
+                        /sodium[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /na[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 135, max: 145, unit: "mEq/L" },
+                    category: "electrolytes",
+                    unit: "mEq/L"
+                },
+                {
+                    name: "Potassium",
+                    patterns: [
+                        /potassium[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /k[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 3.5, max: 5.0, unit: "mEq/L" },
+                    category: "electrolytes",
+                    unit: "mEq/L"
+                },
+                {
+                    name: "Chloride",
+                    patterns: [
+                        /chloride[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /cl[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 98, max: 107, unit: "mEq/L" },
+                    category: "electrolytes",
+                    unit: "mEq/L"
+                },
+                {
+                    name: "CO2",
+                    patterns: [
+                        /co2[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /carbon dioxide[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 23, max: 29, unit: "mEq/L" },
+                    category: "electrolytes",
+                    unit: "mEq/L"
+                },
+                {
+                    name: "Calcium",
+                    patterns: [
+                        /calcium[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 8.5, max: 10.2, unit: "mg/dL" },
+                    category: "electrolytes",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "ALT (SGPT)",
+                    patterns: [
+                        /alt[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /sgpt[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { max: 40, unit: "U/L" },
+                    category: "liver",
+                    unit: "U/L"
+                },
+                {
+                    name: "AST (SGOT)",
+                    patterns: [
+                        /ast[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /sgot[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { max: 40, unit: "U/L" },
+                    category: "liver",
+                    unit: "U/L"
+                },
+                {
+                    name: "Alkaline Phosphatase",
+                    patterns: [
+                        /alkaline phosphatase[^:]*:\s*([\d.]+(?:\.\d+)?)/i,
+                        /alp[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { max: 120, unit: "U/L" },
+                    category: "liver",
+                    unit: "U/L"
+                },
+                {
+                    name: "Bilirubin",
+                    patterns: [
+                        /bilirubin[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { max: 1.2, unit: "mg/dL" },
+                    category: "liver",
+                    unit: "mg/dL"
+                },
+                {
+                    name: "Albumin",
+                    patterns: [
+                        /albumin[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 3.5, max: 5.0, unit: "g/dL" },
+                    category: "protein",
+                    unit: "g/dL"
+                },
+                {
+                    name: "Total Protein",
+                    patterns: [
+                        /total protein[^:]*:\s*([\d.]+(?:\.\d+)?)/i
+                    ],
+                    normalRange: { min: 6.0, max: 8.3, unit: "g/dL" },
+                    category: "protein",
+                    unit: "g/dL"
+                }
+            ];
+
+            // Process each medical parameter
+            medicalPatterns.forEach(param => {
+                param.patterns.forEach(pattern => {
+                    const matches = text.match(new RegExp(pattern.source, 'gi'));
+                    if (matches) {
+                        matches.forEach(match => {
+                            // Extract the numeric value from the match
+                            const valueMatch = match.match(/([\d.]+(?:\.\d+)?)/);
+                            if (valueMatch) {
+                                const value = parseFloat(valueMatch[1]);
+                                
+                                // Determine status based on normal ranges
+                                let status = "normal";
+                                
+                                if (param.name === "Hemoglobin") {
+                                    // Gender-specific ranges for hemoglobin
+                                    if (patientInfo.gender) {
+                                        const gender = patientInfo.gender.toLowerCase();
+                                        if (gender === 'male' || gender === 'm') {
+                                            if (value < param.normalRange.male_min) status = "low";
+                                            else if (value > param.normalRange.male_max) status = "high";
+                                        } else if (gender === 'female' || gender === 'f') {
+                                            if (value < param.normalRange.female_min) status = "low";
+                                            else if (value > param.normalRange.female_max) status = "high";
+                                        }
+                                    } else {
+                                        // Default to female ranges if gender not known
+                                        if (value < param.normalRange.female_min) status = "low";
+                                        else if (value > param.normalRange.female_max) status = "high";
+                                    }
+                                } else if (param.name === "Hematocrit") {
+                                    // Gender-specific ranges for hematocrit
+                                    if (patientInfo.gender) {
+                                        const gender = patientInfo.gender.toLowerCase();
+                                        if (gender === 'male' || gender === 'm') {
+                                            if (value < param.normalRange.male_min) status = "low";
+                                            else if (value > param.normalRange.male_max) status = "high";
+                                        } else if (gender === 'female' || gender === 'f') {
+                                            if (value < param.normalRange.female_min) status = "low";
+                                            else if (value > param.normalRange.female_max) status = "high";
+                                        }
+                                    } else {
+                                        // Default to female ranges if gender not known
+                                        if (value < param.normalRange.female_min) status = "low";
+                                        else if (value > param.normalRange.female_max) status = "high";
+                                    }
+                                } else if (param.name === "Creatinine") {
+                                    // Gender-specific ranges for creatinine
+                                    if (patientInfo.gender) {
+                                        const gender = patientInfo.gender.toLowerCase();
+                                        if (gender === 'male' || gender === 'm') {
+                                            if (value < param.normalRange.male_min) status = "low";
+                                            else if (value > param.normalRange.male_max) status = "high";
+                                        } else if (gender === 'female' || gender === 'f') {
+                                            if (value < param.normalRange.female_min) status = "low";
+                                            else if (value > param.normalRange.female_max) status = "high";
+                                        }
+                                    } else {
+                                        // Default to female ranges if gender not known
+                                        if (value < param.normalRange.female_min) status = "low";
+                                        else if (value > param.normalRange.female_max) status = "high";
+                                    }
+                                } else {
+                                    // Standard range checks
+                                    if (param.normalRange.min !== undefined && value < param.normalRange.min) {
+                                        status = "low";
+                                    } else if (param.normalRange.max !== undefined && value > param.normalRange.max) {
+                                        status = "high";
+                                    }
+                                }
+                                
+                                // Add the indicator if it hasn't been added already (avoid duplicates)
+                                const existingIndicator = indicators.find(ind => ind.name === param.name);
+                                if (!existingIndicator) {
+                                    indicators.push({
+                                        name: param.name,
+                                        value: `${value} ${param.unit}`,
+                                        normalRange: getNormalRangeDisplay(param.normalRange, param.name, patientInfo.gender),
+                                        status: status,
+                                        category: param.category
+                                    });
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+
+            console.log('Extracted indicators:', indicators);
+            console.log('Extracted patient info:', patientInfo);
+
+            // Return both indicators and patient info
+            return { indicators, patientInfo };
+        }
+
+        function generateNutritionRecommendations(healthIndicators) {
+            const recommendations = [];
+
+            // Check for high glucose
+            const highGlucose = healthIndicators.find(h => h.category === 'glucose' && h.status === 'high');
+            if (highGlucose) {
+                recommendations.push({
+                    category: "Blood Sugar Management",
+                    tips: [
+                        "Limit refined carbohydrates and sugary foods",
+                        "Choose complex carbohydrates like whole grains, vegetables, and legumes",
+                        "Include lean proteins and healthy fats in each meal",
+                        "Monitor portion sizes and eat regular meals",
+                        "Stay hydrated with water and unsweetened beverages"
+                    ]
+                });
+            }
+
+            // Check for high cholesterol
+            const highCholesterol = healthIndicators.find(h => h.category === 'cholesterol' && h.status === 'high');
+            if (highCholesterol) {
+                recommendations.push({
+                    category: "Heart-Healthy Diet",
+                    tips: [
+                        "Reduce saturated fats from red meat and full-fat dairy",
+                        "Choose lean proteins like fish, poultry, and plant-based options",
+                        "Include heart-healthy fats from avocados, nuts, and olive oil",
+                        "Increase fiber intake with fruits, vegetables, and whole grains",
+                        "Limit processed foods and added sugars"
+                    ]
+                });
+            }
+
+            // Check for low hemoglobin
+            const lowHemoglobin = healthIndicators.find(h => h.category === 'hemoglobin' && h.status === 'low');
+            if (lowHemoglobin) {
+                recommendations.push({
+                    category: "Iron-Rich Foods",
+                    tips: [
+                        "Include iron-rich foods like lean red meat, poultry, and fish",
+                        "Eat plenty of leafy green vegetables (spinach, kale)",
+                        "Consume beans, lentils, and fortified cereals",
+                        "Pair iron-rich foods with vitamin C sources (citrus, bell peppers)",
+                        "Consider iron supplements only under medical supervision"
+                    ]
+                });
+            }
+
+            // Check for kidney issues
+            const kidneyIssues = healthIndicators.find(h => h.category === 'kidney' && h.status !== 'normal');
+            if (kidneyIssues) {
+                recommendations.push({
+                    category: "Kidney-Friendly Nutrition",
+                    tips: [
+                        "Limit sodium intake to less than 2,300 mg per day",
+                        "Stay well-hydrated with appropriate fluid intake",
+                        "Choose fresh fruits and vegetables over processed options",
+                        "Limit phosphorus-rich foods like dairy and nuts if advised",
+                        "Monitor potassium intake based on your specific needs"
+                    ]
+                });
+            }
+
+            // General healthy eating tips
+            recommendations.push({
+                category: "General Healthy Eating",
+                tips: [
+                    "Aim for a balanced plate with half vegetables/fruits, quarter protein, quarter whole grains",
+                    "Practice mindful eating and listen to your body's hunger cues",
+                    "Stay physically active to support overall health",
+                    "Consult with a registered dietitian for personalized nutrition advice",
+                    "Regular health check-ups are essential for monitoring progress"
+                ]
+            });
+
+            return recommendations;
+        }
+
+        function generateSampleAnalysis(textContent) {
+            // Extract key health indicators and patient info from the report text
+            const { indicators: healthIndicators, patientInfo } = extractHealthIndicators(textContent);
+
+            // Generate personalized summary based on extracted data and patient info
+            let summary = "";
+            if (patientInfo.name) {
+                summary += `${patientInfo.name}'s medical report shows various health parameters. `;
+            } else {
+                summary += "This medical report shows various health parameters. ";
+            }
+
+            const abnormalCount = healthIndicators.filter(h => h.status !== 'normal').length;
+            if (abnormalCount > 0) {
+                summary += `The analysis indicates ${abnormalCount} value(s) that require attention and follow-up with your healthcare provider.`;
+            } else {
+                summary += "All values appear to be within normal ranges.";
+            }
+
+            // Add age and gender specific insights
+            if (patientInfo.age) {
+                if (patientInfo.age > 50) {
+                    summary += ` Given the patient's age of ${patientInfo.age}, regular monitoring is particularly important.`;
+                } else if (patientInfo.age < 30) {
+                    summary += ` At ${patientInfo.age} years old, maintaining these healthy parameters sets a strong foundation for long-term wellness.`;
+                }
+            }
+
+            if (patientInfo.gender) {
+                const gender = patientInfo.gender.toLowerCase();
+                if (gender === 'female' || gender === 'f') {
+                    summary += " Women's health considerations have been taken into account in this analysis.";
+                } else if (gender === 'male' || gender === 'm') {
+                    summary += " Men's health considerations have been taken into account in this analysis.";
+                }
+            }
+
+            // Generate explanations based on found terms
+            const explanations = [];
+            const foundTerms = new Set(healthIndicators.map(h => h.category));
+
+            if (foundTerms.has('glucose') || foundTerms.has('blood glucose')) {
+                explanations.push({
+                    term: "Blood Glucose",
+                    explanation: "This measures the amount of sugar (glucose) in your blood. High levels may indicate diabetes or prediabetes."
+                });
+            }
+            if (foundTerms.has('cholesterol') || foundTerms.has('lipid')) {
+                explanations.push({
+                    term: "Cholesterol",
+                    explanation: "This is a waxy substance found in your blood. High levels can increase risk of heart disease."
+                });
+            }
+            if (foundTerms.has('hemoglobin') || foundTerms.has('blood count')) {
+                explanations.push({
+                    term: "Hemoglobin",
+                    explanation: "This protein in red blood cells carries oxygen throughout your body. Low levels may indicate anemia."
+                });
+            }
+            if (foundTerms.has('kidney') || foundTerms.has('creatinine') || foundTerms.has('bun')) {
+                explanations.push({
+                    term: "Kidney Function",
+                    explanation: "Tests that measure how well your kidneys are filtering waste from your blood."
+                });
+            }
+
+            // Generate personalized questions based on abnormal values and patient info
+            const questions = [];
+            const abnormalIndicators = healthIndicators.filter(h => h.status !== 'normal');
+
+            abnormalIndicators.forEach(indicator => {
+                if (indicator.category.includes('glucose')) {
+                    if (patientInfo.age && patientInfo.age > 40) {
+                        questions.push("Given your age, what specific lifestyle changes do you recommend to manage blood sugar levels and prevent diabetes complications?");
+                    } else {
+                        questions.push("What lifestyle changes do you recommend to improve my blood sugar levels?");
+                    }
+                }
+                if (indicator.category.includes('cholesterol')) {
+                    if (patientInfo.gender && (patientInfo.gender.toLowerCase() === 'male' || patientInfo.gender.toLowerCase() === 'm')) {
+                        questions.push("As a male patient, should I be particularly concerned about my cholesterol levels and cardiovascular risk?");
+                    } else {
+                        questions.push("Should I be concerned about my cholesterol levels and what are my treatment options?");
+                    }
+                }
+                if (indicator.category.includes('hemoglobin')) {
+                    if (patientInfo.gender && (patientInfo.gender.toLowerCase() === 'female' || patientInfo.gender.toLowerCase() === 'f')) {
+                        questions.push("As a female patient, what could be causing my low hemoglobin and how does this relate to menstrual health?");
+                    } else {
+                        questions.push("What could be causing my low hemoglobin and how can it be treated?");
+                    }
+                }
+                if (indicator.category.includes('kidney') || indicator.category.includes('creatinine')) {
+                    if (patientInfo.age && patientInfo.age > 60) {
+                        questions.push("At my age, how can I improve my kidney function and what monitoring schedule do you recommend?");
+                    } else {
+                        questions.push("How can I improve my kidney function?");
+                    }
+                }
+            });
+
+            // Add personalized general questions
+            if (abnormalIndicators.length > 0) {
+                if (patientInfo.age) {
+                    questions.push(`How often should I get these tests done for monitoring given my age of ${patientInfo.age}?`);
+                } else {
+                    questions.push("How often should I get these tests done for monitoring?");
+                }
+                questions.push("Are there any symptoms I should watch out for related to these results?");
+            }
+
+            // Add patient-specific questions
+            if (patientInfo.age && patientInfo.age > 50) {
+                questions.push("What preventive screenings or additional tests would you recommend given my age?");
+            }
+
+            if (patientInfo.gender && (patientInfo.gender.toLowerCase() === 'female' || patientInfo.gender.toLowerCase() === 'f')) {
+                questions.push("Are there any gender-specific health considerations I should be aware of based on these results?");
+            }
+
+            const analysis = {
+                summary: summary,
+                abnormalValues: abnormalIndicators,
+                explanations: explanations,
+                questions: questions,
+                nutrition: generateNutritionRecommendations(healthIndicators),
+                patientInfo: patientInfo // Include patient info in analysis
+            };
+
+            return analysis;
+        }
+
+        function testExtraction() {
+            const reportText = document.getElementById('testReport').value;
+            const result = extractHealthIndicators(reportText);
+            
+            let output = '<h4>Patient Information:</h4>';
+            output += `<p><strong>Name:</strong> ${result.patientInfo.name || 'Not found'}</p>`;
+            output += `<p><strong>Age:</strong> ${result.patientInfo.age || 'Not found'}</p>`;
+            output += `<p><strong>Gender:</strong> ${result.patientInfo.gender || 'Not found'}</p>`;
+            
+            output += '<h4>Health Indicators Found:</h4><ul>';
+            result.indicators.forEach(indicator => {
+                const valueClass = indicator.status === 'high' || indicator.status === 'low' ? 'abnormal-value' : 'normal-value';
+                output += `<li><strong>${indicator.name}:</strong> <span class="${valueClass}">${indicator.value}</span> (${indicator.normalRange}) - Status: ${indicator.status}</li>`;
+            });
+            output += '</ul>';
+            
+            document.getElementById('analysisOutput').innerHTML = output;
+            document.getElementById('result').style.display = 'block';
+        }
+
+        function testAnalysis() {
+            const reportText = document.getElementById('testReport').value;
+            const analysis = generateSampleAnalysis(reportText);
+            
+            let output = '<h4>Analysis Summary:</h4>';
+            output += `<p>${analysis.summary}</p>`;
+            
+            output += '<h4>Abnormal Values:</h4><ul>';
+            analysis.abnormalValues.forEach(indicator => {
+                const valueClass = indicator.status === 'high' || indicator.status === 'low' ? 'abnormal-value' : 'normal-value';
+                output += `<li><strong>${indicator.name}:</strong> <span class="${valueClass}">${indicator.value}</span> (${indicator.normalRange}) - Status: ${indicator.status}</li>`;
+            });
+            output += '</ul>';
+            
+            output += '<h4>Medical Explanations:</h4><ul>';
+            analysis.explanations.forEach(exp => {
+                output += `<li><strong>${exp.term}:</strong> ${exp.explanation}</li>`;
+            });
+            output += '</ul>';
+            
+            output += '<h4>Questions for Doctor:</h4><ul>';
+            analysis.questions.forEach(q => {
+                output += `<li>${q}</li>`;
+            });
+            output += '</ul>';
+            
+            output += '<h4>Nutrition Recommendations:</h4>';
+            analysis.nutrition.forEach(rec => {
+                output += `<h5>${rec.category}:</h5><ul>`;
+                rec.tips.forEach(tip => {
+                    output += `<li>${tip}</li>`;
+                });
+                output += '</ul>';
+            });
+            
+            document.getElementById('analysisOutput').innerHTML = output;
+            document.getElementById('result').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
